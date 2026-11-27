@@ -1,109 +1,272 @@
-// =========================================================================
-// === УНИВЕРСАЛЬНЫЙ МОСТ ПЛАТФОРМ: YANDEX GAMES + VK MINI APPS (BRIDGE) ===
-// =========================================================================
+const SUPABASE_URL = 'https://vnrwplmznprluqgafcke.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZucndwbG16bnBybHVxZ2FmY2tlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2OTgyNjIsImV4cCI6MjExMTI3NDI2Mn0.idFgNFunD4Z0JtchsAvEt1--wltWRLC-o7WbAuv3la0';
+const GAME_ID = 'tower_merge';
+
+let cloudRestored = false;
 
 window.PlatformSDK = {
-    type: 'web', // 'yandex' | 'vk' | 'web'
-    vkUserId: null,
-    lastShareBonusDay: localStorage.getItem('vk_share_bonus_day') || ''
+    type: 'web',
+    vkUserId: new URLSearchParams(location.search).get('vk_user_id') || null,
+    vkPhoto: '',
+    lastShareBonusDay: localStorage.getItem('vk_merge_share_day') || ''
 };
 
-(function initUniversalPlatform() {
-    const isVk = location.search.includes('vk_app_id') || location.hash.includes('vk_app_id');
+function getSupabaseHeaders(extraHeaders) {
+    return Object.assign({
+        'apikey': SUPABASE_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_KEY,
+        'Content-Type': 'application/json'
+    }, extraHeaders || {});
+}
 
-    // 1. ВЕТКА ВКОНТАКТЕ (VK BRIDGE)
-    if (isVk && typeof vkBridge !== 'undefined') {
-        PlatformSDK.type = 'vk';
-        vkBridge.send('VKWebAppInit').then(() => {
-            vkBridge.send('VKWebAppGetUserInfo').then(u => {
-                PlatformSDK.vkUserId = u.id;
-                if (u.first_name && typeof extra !== 'undefined' && !extra.customName) {
-                    extra.customName = (u.first_name + ' ' + (u.last_name || '')).trim().slice(0, 16);
-                    if (typeof saveExtra === 'function') saveExtra();
-                }
-            }).catch(() => {});
-        }).catch(() => {});
-
-        // Подменяем межстраничную и бонусную рекламу на нативную рекламу ВКонтакте
-        window.showInterstitial = function() {
-            isPaused = true;
-            vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' })
-                .finally(() => { isPaused = false; });
-        };
-
-        window.showRewarded = function(onSuccess) {
-            isPaused = true;
-            vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
-                .then(res => {
-                    isPaused = false;
-                    if (res && res.result) onSuccess();
-                })
-                .catch(() => { isPaused = false; });
-        };
-
-        // Подменяем отправку рекорда и открытие топа на системный лидерборд друзей ВК
-        window.submitScoreToLb = function(scoreVal) {
-            if (!scoreVal) return;
-            vkBridge.send('VKWebAppShowLeaderBoardBox', { user_result: Math.floor(scoreVal), global: 1 }).catch(() => {});
-        };
-
-        const origOpenLb = window.openLeaderboard;
-        window.openLeaderboard = function() {
-            const val = typeof state !== 'undefined' ? (state.bestScore || state.level || 1) : 1;
-            vkBridge.send('VKWebAppShowLeaderBoardBox', { user_result: Math.floor(val), global: 1 })
-                .catch(() => {
-                    // Если системный топ ещё не включён в настройках кабинета ВК — открываем запасной топ
-                    if (typeof origOpenLb === 'function') origOpenLb();
-                });
-        };
+function syncLeaderToSupabase() {
+    if (!SUPABASE_URL.startsWith('http') || typeof state === 'undefined') return;
+    if (PlatformSDK.type === 'vk' && !cloudRestored) return;
+    if (!PlatformSDK.vkUserId) {
+        PlatformSDK.vkUserId = new URLSearchParams(location.search).get('vk_user_id') || null;
     }
+    if (PlatformSDK.type === 'vk' && !PlatformSDK.vkUserId) return;
 
-    // 2. ДОБАВЛЯЕМ ВИРАЛЬНЫЕ КНОПКИ «ПОДЕЛИТЬСЯ С ДРУЗЬЯМИ» В ВЕРСИИ ВК
-    window.addEventListener('load', () => {
-        if (PlatformSDK.type !== 'vk') return;
+    const uid = PlatformSDK.vkUserId ? 'vk_' + PlatformSDK.vkUserId : (localStorage.getItem('guest_merge_uid') || (() => {
+        const id = 'web_' + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem('guest_merge_uid', id);
+        return id;
+    })());
 
-        // Кнопка «👥 Друзьям (+$150)» в верхней панели
-        const topLeft = document.querySelector('.top-bar .btn-group') || document.querySelector('.top-bar');
-        if (topLeft && !document.getElementById('vk-share-top-btn')) {
-            topLeft.insertAdjacentHTML('beforeend',
-                '<button class="icon-btn" id="vk-share-top-btn" onclick="shareGameWithFriends(true)" title="Поделиться с друзьями" style="border-color:#38bdf8;">👥</button>'
-            );
+    const pName = (typeof extraState !== 'undefined' && extraState.playerName) ? extraState.playerName : 'Строитель';
+    const pScore = Math.max(state.bestScore || 0, typeof score !== 'undefined' ? score : 0);
+    const pRank = (typeof extraState !== 'undefined' && extraState.accountLvl) ? extraState.accountLvl : 1;
+    const pCoins = Math.floor(state.coins || 0);
+
+    const fullSave = JSON.stringify({
+        state: state,
+        extraState: typeof extraState !== 'undefined' ? extraState : {}
+    });
+
+    fetch(SUPABASE_URL + '/rest/v1/leaders?on_conflict=game_id,user_id', {
+        method: 'POST',
+        headers: getSupabaseHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
+        body: JSON.stringify({
+            game_id: GAME_ID, user_id: uid, name: pName, photo: PlatformSDK.vkPhoto || '',
+            score: Math.floor(pScore), rank: Math.floor(pRank), coins: pCoins,
+            save_data: fullSave, updated_at: new Date().toISOString()
+        })
+    }).catch(() => {});
+}
+
+function restoreProgressFromSupabase() {
+    const vkId = PlatformSDK.vkUserId || new URLSearchParams(location.search).get('vk_user_id');
+    if (!vkId || typeof state === 'undefined') return;
+
+    fetch(SUPABASE_URL + '/rest/v1/leaders?game_id=eq.' + GAME_ID + '&user_id=eq.vk_' + vkId + '&limit=1', {
+        headers: getSupabaseHeaders()
+    })
+    .then(r => r.json())
+    .then(rows => {
+        cloudRestored = true;
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const [row] = rows;
+        let changed = false;
+
+        if (row.save_data) {
+            try {
+                const parsed = JSON.parse(row.save_data);
+                if (parsed.state && (parsed.state.bestScore || 0) >= (state.bestScore || 0)) {
+                    Object.assign(state, parsed.state);
+                    changed = true;
+                }
+                if (parsed.extraState && typeof extraState !== 'undefined' && (parsed.extraState.accountLvl || 1) >= (extraState.accountLvl || 1)) {
+                    Object.assign(extraState, parsed.extraState);
+                    changed = true;
+                }
+            } catch (e) {}
         }
 
-        // Добавляем кнопку «👥 Поделиться рекордом» в окно победы (#win-modal) или проигрыша (#gameover-modal)
-        const targetModal = document.getElementById('win-modal') || document.getElementById('gameover-modal');
-        if (targetModal && !document.getElementById('vk-share-modal-btn')) {
-            const shareBtn = document.createElement('button');
-            shareBtn.id = 'vk-share-modal-btn';
-            shareBtn.className = 'action-btn modal-btn';
-            shareBtn.style.cssText = 'background:linear-gradient(135deg,#2563eb,#7c3aed);margin-top:4px;';
-            shareBtn.innerHTML = '👥 Поделиться с друзьями (+$150)';
-            shareBtn.onclick = () => shareGameWithFriends(true);
+        if ((row.score || 0) > (state.bestScore || 0)) { state.bestScore = row.score; changed = true; }
+        if (typeof extraState !== 'undefined' && (row.rank || 1) > (extraState.accountLvl || 1)) { extraState.accountLvl = row.rank; changed = true; }
+        if ((row.score || 0) >= (state.bestScore || 0) && typeof row.coins === 'number' && row.coins !== state.coins) {
+            state.coins = row.coins;
+            changed = true;
+        }
 
-            // Вставляем перед кнопкой «Дальше / Заново»
-            const lastBtn = targetModal.querySelector('button:last-of-type');
-            if (lastBtn) targetModal.insertBefore(shareBtn, lastBtn);
-            else targetModal.appendChild(shareBtn);
+        if (changed) {
+            if (typeof saveProgress === 'function') saveProgress();
+            if (typeof saveExtra === 'function') saveExtra();
+            if (typeof applyTheme === 'function') applyTheme(state.activeTheme);
+            if (typeof updateUpgradeUI === 'function') updateUpgradeUI();
+            if (typeof updateExpUI === 'function') updateExpUI();
+            if (typeof updateBadges === 'function') updateBadges();
+        }
+    })
+    .catch(() => { cloudRestored = true; });
+}
+async function openGlobalMergeLeaderboard(sortBy = 'score') {
+    if (typeof closeModals === 'function') closeModals();
+    const modal = document.getElementById('lb-modal');
+    const listEl = document.getElementById('lb-list');
+    if (!modal || !listEl) return;
+
+    modal.style.display = 'flex';
+    const oldTabs = document.getElementById('lb-tabs-bar');
+    if (oldTabs) oldTabs.remove();
+    listEl.innerHTML = '';
+
+    const tabsRow = document.createElement('div');
+    tabsRow.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;';
+    [{ key: 'score', label: '🏆 Очки' }, { key: 'coins', label: '💰 Баланс' }, { key: 'rank', label: '⭐ Уровень' }].forEach(t => {
+        const b = document.createElement('button');
+        const active = sortBy === t.key;
+        b.style.cssText = 'padding:8px 4px;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;background:' +
+            (active ? 'rgba(56,189,248,0.22)' : 'rgba(255,255,255,0.06)') + ';border:1px solid ' +
+            (active ? '#38bdf8' : 'rgba(255,255,255,0.14)') + ';color:' + (active ? '#fff' : '#cbd5e1') + ';';
+        b.textContent = t.label;
+        b.onclick = () => openGlobalMergeLeaderboard(t.key);
+        tabsRow.appendChild(b);
+    });
+    listEl.appendChild(tabsRow);
+
+    const rowsBox = document.createElement('div');
+    listEl.appendChild(rowsBox);
+
+    const myUid = PlatformSDK.vkUserId ? 'vk_' + PlatformSDK.vkUserId : localStorage.getItem('guest_merge_uid');
+    const cacheKey = 'merge_lb_cache_' + sortBy;
+
+    const renderRows = (rows) => {
+        if (!Array.isArray(rows) || rows.length === 0) {
+            rowsBox.innerHTML = '<div style="padding:16px;text-align:center;color:#94a3b8;font-size:13px;">Пока нет записей. Сыграй партию!</div>';
+            return;
+        }
+        rowsBox.innerHTML = rows.map((r, idx) => {
+            const isMe = r.user_id === myUid;
+            const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : '#' + (idx + 1)));
+            const avatar = r.photo ? `<img src="${r.photo}" style="width:26px;height:26px;border-radius:50%;object-fit:cover;">` : '';
+            const val = sortBy === 'rank' ? '⭐ Ур. ' + r.rank : (sortBy === 'coins' ? '$' + Number(r.coins).toLocaleString('ru-RU') : Number(r.score).toLocaleString('ru-RU'));
+            return `<div class="card-item ${isMe ? 'active-theme' : ''}" style="margin-bottom:6px;">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                    <span style="font-weight:900;min-width:26px;color:#fbbf24;">${medal}</span>
+                    ${avatar}
+                    <span style="font-weight:700;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;">${(r.name || 'Строитель') + (isMe ? ' (Вы)' : '')}</span>
+                </div>
+                <strong style="font-size:13px;color:#38bdf8;white-space:nowrap;">${val}</strong>
+            </div>`;
+        }).join('');
+    };
+
+    try {
+        const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (cached && cached.length > 0) renderRows(cached);
+        else rowsBox.innerHTML = '<div style="padding:16px;text-align:center;color:#94a3b8;font-size:13px;">⏳ Загрузка рейтинга...</div>';
+    } catch (e) {}
+
+    try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        const url = `${SUPABASE_URL}/rest/v1/leaders?game_id=eq.${GAME_ID}&select=user_id,name,photo,score,rank,coins&order=${sortBy}.desc&limit=50`;
+        const res = await fetch(url, { headers: getSupabaseHeaders(), signal: ctrl.signal });
+        clearTimeout(timer);
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+            localStorage.setItem(cacheKey, JSON.stringify(rows));
+            renderRows(rows);
+        }
+    } catch (e) {}
+}
+
+function shareGameWithFriends(withBonus) {
+    const appId = new URLSearchParams(location.search).get('vk_app_id') || '';
+    const appUrl = appId ? 'https://vk.com' + '/app' + appId : 'https://vk.com';
+    const rewardOnce = () => {
+        const today = new Date().toDateString();
+        if (withBonus && PlatformSDK.lastShareBonusDay !== today && typeof state !== 'undefined') {
+            PlatformSDK.lastShareBonusDay = today;
+            localStorage.setItem('vk_merge_share_day', today);
+            state.coins += 500;
+            if (typeof saveProgress === 'function') saveProgress();
+            if (typeof updateUpgradeUI === 'function') updateUpgradeUI();
+            if (typeof floatingTexts !== 'undefined') floatingTexts.push({ x: width / 2, y: height / 2, text: '👥 Репост: +$500!', alpha: 1.5 });
+            if (typeof playTone === 'function') playTone(820, 'sine', 0.25);
+        }
+    };
+    if (typeof vkBridge !== 'undefined') {
+        vkBridge.send('VKWebAppShare', { link: appUrl }).then(rewardOnce).catch(() => {});
+    }
+}
+
+(function initUniversalPlatform() {
+    const isVk = location.search.includes('vk_') || location.hash.includes('vk_') || (document.referrer && document.referrer.includes('vk.'));
+    if (isVk) {
+        PlatformSDK.type = 'vk';
+        setTimeout(restoreProgressFromSupabase, 350);
+        const hookVk = () => {
+            if (typeof vkBridge === 'undefined' || PlatformSDK.vkHooked) return;
+            PlatformSDK.vkHooked = true;
+            vkBridge.send('VKWebAppInit').catch(() => {});
+            vkBridge.subscribe(e => {
+                if (!e || !e.detail) return;
+                if (e.detail.type === 'VKWebAppViewHide') {
+                    isPaused = true;
+                    if (typeof audioCtx !== 'undefined' && audioCtx) audioCtx.suspend().catch(() => {});
+                }
+                if (e.detail.type === 'VKWebAppViewRestore') {
+                    isPaused = false;
+                    if (typeof audioCtx !== 'undefined' && audioCtx && typeof soundEnabled !== 'undefined' && soundEnabled) {
+                        audioCtx.resume().catch(() => {});
+                    }
+                }
+            });
+            vkBridge.send('VKWebAppGetUserInfo').then(u => {
+                PlatformSDK.vkUserId = u.id;
+                PlatformSDK.vkPhoto = u.photo_100 || u.photo_50 || '';
+                localStorage.removeItem('guest_merge_uid');
+                if (u.first_name && typeof extraState !== 'undefined' && (!extraState.playerName || extraState.playerName === 'Строитель')) {
+                    extraState.playerName = (u.first_name + ' ' + (u.last_name || '')).trim().slice(0, 16);
+                    if (typeof saveExtra === 'function') saveExtra();
+                }
+                restoreProgressFromSupabase();
+                syncLeaderToSupabase();
+            }).catch(() => {});
+
+            window.showInterstitial = (cb) => {
+                isPaused = true;
+                vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' }).finally(() => { isPaused = false; if (cb) cb(); });
+            };
+            window.showRewarded = (onReward) => {
+                isPaused = true;
+                vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
+                    .then(r => { isPaused = false; if (r && r.result && typeof onReward === 'function') onReward(); })
+                    .catch(() => { isPaused = false; });
+            };
+        };
+        hookVk();
+        let t = 0;
+        const iv = setInterval(() => { hookVk(); if (PlatformSDK.vkHooked || ++t > 20) clearInterval(iv); }, 200);
+    }
+
+    window.addEventListener('load', () => {
+        const origSave = window.saveProgress;
+        window.saveProgress = function() {
+            if (typeof origSave === 'function') origSave();
+            syncLeaderToSupabase();
+        };
+
+        if (PlatformSDK.type === 'vk') {
+            window.openLeaderboard = () => {
+                syncLeaderToSupabase();
+                openGlobalMergeLeaderboard('score');
+            };
+
+            const overModal = document.getElementById('game-over-modal');
+            if (overModal && !document.getElementById('vk-share-modal-btn')) {
+                const btn = document.createElement('button');
+                btn.id = 'vk-share-modal-btn';
+                btn.className = 'action-btn modal-btn';
+                btn.style.cssText = 'background:linear-gradient(135deg,#2563eb,#7c3aed);';
+                btn.textContent = '👥 Поделиться рекордом (+$500)';
+                btn.onclick = () => shareGameWithFriends(true);
+                const lastBtn = overModal.querySelector('button:last-of-type');
+                if (lastBtn) overModal.insertBefore(btn, lastBtn); else overModal.appendChild(btn);
+            }
         }
     });
 })();
 
-// Функция вызова окна репоста / приглашения друзей ВКонтакте с наградой 1 раз в день
-function shareGameWithFriends(withBonus) {
-    if (typeof vkBridge === 'undefined' || PlatformSDK.type !== 'vk') return;
-
-    vkBridge.send('VKWebAppShare', { link: location.origin + location.pathname })
-        .then(() => {
-            const today = new Date().toDateString();
-            if (withBonus && PlatformSDK.lastShareBonusDay !== today && typeof state !== 'undefined') {
-                PlatformSDK.lastShareBonusDay = today;
-                localStorage.setItem('vk_share_bonus_day', today);
-                state.coins += 150;
-                if (typeof saveProgress === 'function') saveProgress();
-                if (typeof renderBoard === 'function') renderBoard();
-                if (typeof showFloatText === 'function') showFloatText('👥 Спасибо за репост! +$150!', '#38bdf8');
-                if (typeof playTone === 'function') playTone(820, 0.25);
-            }
-        })
-        .catch(() => {});
-}

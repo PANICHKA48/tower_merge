@@ -551,6 +551,19 @@ function updatePhysics() {
                         playTone(280 + newLvl * 70, 'sine', 0.16);
                         return;
                     }
+                    let nx = dx / (dist || 1), ny = dy / (dist || 1);
+                    let overlap = minDist - dist;
+                    b1.x -= nx * overlap * 0.5; b1.y -= ny * overlap * 0.5;
+                    b2.x += nx * overlap * 0.5; b2.y += ny * overlap * 0.5;
+
+                    let vel = (b2.vx - b1.vx) * nx + (b2.vy - b1.vy) * ny;
+                    if (vel < 0) {
+                        let imp = -1.25 * vel * 0.5;
+                        b1.vx -= imp * nx; b1.vy -= imp * ny;
+                        b2.vx += imp * nx; b2.vy += imp * ny;
+                    }
+                }
+
 
             }
         }

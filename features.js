@@ -27,7 +27,7 @@ var QUESTS_DATA = [
     { id: 'sc5000', type: 'score',  target: 5000,  reward: 2200,  title: { ru: 'Набери 5 000 очков за игру', en: 'Score 5,000 points',      tr: '5.000 puana ulaş' } },
     { id: 'l8',     type: 'level',  target: 8,     reward: 3000,  title: { ru: 'Построй Небоскрёб (Ур. 9)',  en: 'Build Skyscraper (Lvl 9)',tr: 'Gökdelen İnşa Et (Sv. 9)' } },
     { id: 'acc10',  type: 'acclvl', target: 10,    reward: 4000,  title: { ru: 'Достигни 10-го Уровня',     en: 'Reach Account Level 10',  tr: '10. Seviyeye Ulaş' } },
-    { id: 'c25000', type: 'coins',  target: 25000, reward: 5000,  title: { ru: 'Накопи $25 000 на балансе',  en: 'Hold $25,000 balance',    tr: '$25.000 bakiye biriktir' } },
+    { id: 'm1000',  type: 'merges', target: 1000,  reward: 5000,  title: { ru: 'Сделай 1 000 слияний',       en: 'Make 1,000 merges',       tr: '1.000 birleştirme yap' } },
     { id: 'm500',   type: 'merges', target: 500,   reward: 6500,  title: { ru: 'Мастер стройки: 500 слияний', en: 'Master: 500 merges',    tr: 'Usta: 500 birleştirme' } }
 ];
 
@@ -42,9 +42,9 @@ function getQuestProgress(q) {
 }
 
 function updateBadges() {
-    var today = new Date().toDateString();
+    var dailyState = typeof getMergeDailyState === 'function' ? getMergeDailyState() : { claimedToday: extraState.lastDailyDate === new Date().toDateString() };
     var dailyBtn = document.getElementById('daily-btn');
-    if (dailyBtn) dailyBtn.classList.toggle('has-reward', extraState.lastDailyDate !== today);
+    if (dailyBtn) dailyBtn.classList.toggle('has-reward', !dailyState.claimedToday);
 
     var hasReadyQuest = QUESTS_DATA.some(q => !extraState.claimedQuests.includes(q.id) && getQuestProgress(q) >= q.target);
     var questBtn = document.getElementById('quest-btn');
@@ -119,33 +119,77 @@ function claimQuest(id, mult) {
     else give();
 }
 
+const MERGE_DAILY_CALENDAR = [
+    { day: 1, coins: 250,   exp: 0, label: { ru: '$250',    en: '$250',    tr: '$250' } },
+    { day: 2, coins: 500,   exp: 0, label: { ru: '$500',    en: '$500',    tr: '$500' } },
+    { day: 3, coins: 1000,  exp: 0, label: { ru: '$1 000',  en: '$1,000',  tr: '$1.000' } },
+    { day: 4, coins: 2000,  exp: 0, label: { ru: '$2 000',  en: '$2,000',  tr: '$2.000' } },
+    { day: 5, coins: 3500,  exp: 0, label: { ru: '$3 500',  en: '$3,500',  tr: '$3.500' } },
+    { day: 6, coins: 6000,  exp: 0, label: { ru: '$6 000',  en: '$6,000',  tr: '$6.000' } },
+    { day: 7, coins: 12000, exp: 0, label: { ru: '$12 000', en: '$12,000', tr: '$12.000' } }
+];
+
+function getMergeDailyState() {
+    const today = new Date();
+    const todayStr = today.toDateString();
+    const yesterday = new Date(today.getTime() - 86400000).toDateString();
+    let dayIdx = parseInt(extraState.dailyDayIdx || '0', 10);
+    const claimedToday = extraState.lastDailyDate === todayStr;
+
+    if (!claimedToday && extraState.lastDailyDate && extraState.lastDailyDate !== yesterday) {
+        dayIdx = 0;
+    }
+    if (dayIdx < 0 || dayIdx >= 7) dayIdx = 0;
+    return { dayIdx, claimedToday, todayStr };
+}
+
 function openDaily() {
     closeModals();
-    var today = new Date().toDateString();
-    var canClaim = extraState.lastDailyDate !== today;
-    document.getElementById('d-modal-title').textContent = currentLang === 'en' ? 'Daily Gift' : (currentLang === 'tr' ? 'Günlük Ödül' : 'Ежедневный подарок');
-    var desc = document.getElementById('d-modal-desc');
-    var actions = document.getElementById('d-modal-actions');
+    const { dayIdx, claimedToday } = getMergeDailyState();
+    const curItem = MERGE_DAILY_CALENDAR[dayIdx];
+    const dayWord = currentLang === 'en' ? 'Day' : (currentLang === 'tr' ? 'Gün' : 'День');
 
-    if (canClaim) {
-        desc.textContent = currentLang === 'en' ? 'Your daily reward is ready: +$250!' : (currentLang === 'tr' ? 'Günlük ödülün hazır: +$250!' : 'Ваш ежедневный подарок готов: +$250!');
-        actions.innerHTML = `
-            <button class="action-btn btn-ad modal-btn" style="background:#16a34a;" onclick="claimDaily(1)">🎁 +$250</button>
-            <button class="action-btn btn-ad modal-btn" onclick="claimDaily(2)">📺 +$500 (x2)</button>
-        `;
+    document.getElementById('d-modal-title').textContent = currentLang === 'en' ? 'Daily Calendar' : (currentLang === 'tr' ? 'Günlük Takvim' : 'Календарь наград');
+
+    const cardsHtml = MERGE_DAILY_CALENDAR.map((item, idx) => {
+        const isPast = idx < dayIdx;
+        const isToday = idx === dayIdx && !claimedToday;
+        const border = isToday ? '2px solid #fbbf24' : (isPast ? '1px solid #4ade80' : '1px solid rgba(255,255,255,0.14)');
+        const bg = isToday ? 'rgba(251,191,36,0.18)' : (isPast ? 'rgba(74,222,128,0.12)' : 'rgba(255,255,255,0.05)');
+        const icon = isPast ? '✅' : (isToday ? '🎁' : '🔒');
+        const span = item.day === 7 ? 'grid-column: span 3;' : '';
+
+        return `<div style="${span}background:${bg};border:${border};border-radius:10px;padding:7px 4px;text-align:center;">
+            <div style="font-size:10px;font-weight:800;color:${isToday ? '#fbbf24' : '#94a3b8'};">${dayWord} ${item.day} ${icon}</div>
+            <div style="font-size:11px;font-weight:900;color:#fff;margin-top:3px;">${item.label[currentLang] || item.label.ru}</div>
+        </div>`;
+    }).join('');
+
+    document.getElementById('d-modal-desc').innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;">${cardsHtml}</div>`;
+    const actions = document.getElementById('d-modal-actions');
+
+    if (claimedToday) {
+        const waitTxt = currentLang === 'en' ? 'Come back tomorrow!' : (currentLang === 'tr' ? 'Yarın tekrar gel!' : 'Заходи завтра за следующей наградой!');
+        actions.innerHTML = `<div style="color:#4ade80;font-weight:800;font-size:13px;">✅ ${waitTxt}</div>`;
     } else {
-        desc.textContent = currentLang === 'en' ? 'Already claimed today! Come back tomorrow!' : (currentLang === 'tr' ? 'Bugün alındı! Yarın tekrar gel!' : 'Сегодня подарок уже получен! Заходите завтра!');
-        actions.innerHTML = '';
+        const rewStr = curItem.label[currentLang] || curItem.label.ru;
+        const claimTxt = currentLang === 'en' ? 'Claim' : (currentLang === 'tr' ? 'Al' : 'Забрать');
+        actions.innerHTML = `
+            <button class="action-btn btn-ad modal-btn" style="background:#16a34a;" onclick="claimDaily(1)">🎁 ${claimTxt}: ${rewStr}</button>
+            <button class="action-btn btn-ad modal-btn" onclick="claimDaily(2)">📺 ${claimTxt} x2 (Реклама)</button>
+        `;
     }
     document.getElementById('daily-modal').style.display = 'flex';
 }
 
 function claimDaily(mult) {
-    var today = new Date().toDateString();
-    if (extraState.lastDailyDate === today) return;
-    var give = () => {
-        extraState.lastDailyDate = today;
-        state.coins += 250 * mult;
+    const { dayIdx, claimedToday, todayStr } = getMergeDailyState();
+    if (claimedToday) return;
+    const item = MERGE_DAILY_CALENDAR[dayIdx];
+    const give = () => {
+        extraState.lastDailyDate = todayStr;
+        extraState.dailyDayIdx = (dayIdx + 1) % 7;
+        state.coins += item.coins * mult;
         saveExtra();
         saveProgress();
         updateUpgradeUI();
@@ -157,16 +201,23 @@ function claimDaily(mult) {
     else give();
 }
 
+
 // Буст «Топовый шар» за просмотр рекламы
 function boostTopBallAd() {
     if (isGameOver) return;
     showRewarded(() => {
+        dynamiteMode = false;
+        canDrop = true;
+        const banner = document.getElementById('dynamite-banner');
+        if (banner) banner.style.display = 'none';
         currentLevel = 6; // Сразу Башенный кран (Ур. 7)!
         var r = LEVELS[currentLevel].radius;
         pointerX = Math.max(r + 4, Math.min(width - r - 4, pointerX));
+        floatingTexts.push({ x: width / 2, y: 120, text: '🚀 БАШЕННЫЙ КРАН ГОТОВ!', alpha: 1.4 });
         playTone(750, 'sine', 0.22);
     });
 }
+
 
 // Отслеживание прогресса для квестов и живые фоновые частицы для тем магазина
 var ambientDots = Array.from({ length: 22 }, () => ({
@@ -322,6 +373,7 @@ function savePlayerNick() {
     if (!inp) return;
     extraState.playerName = sanitizeNick(inp.value); // Очищаем и сохраняем имя
     saveExtra();                                     // Записываем в localStorage
+    if (typeof syncLeaderToSupabase === 'function') syncLeaderToSupabase();
     playTone(640, 'sine', 0.15);                     // Звук подтверждения
     closeModals();                                   // Закрываем окно
     openLeaderboard();                               // Сразу открываем Топ, чтобы игрок увидел своё имя!
