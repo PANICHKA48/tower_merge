@@ -140,7 +140,10 @@ function showInterstitial(cb) {
 }
 
 function showRewarded(onReward) {
-    if (!ysdk) { onReward(); return; }
+    if (!ysdk) {
+        floatingTexts.push({ x: width / 2, y: height / 2, text: '⏳ Реклама недоступна', alpha: 1.4 });
+        return;
+    }
     isPaused = true;
     let rewarded = false;
     ysdk.adv.showRewardedVideo({
@@ -151,6 +154,7 @@ function showRewarded(onReward) {
         }
     });
 }
+
 
 let soundEnabled = true, audioCtx = null;
 function toggleSound() {
@@ -487,22 +491,42 @@ function updatePhysics() {
                 let minDist = b1.radius + b2.radius;
 
                 if (dist < minDist) {
-                    if (b1.level === b2.level && b1.level < LEVELS.length - 1) {
-                        const newLvl = b1.level + 1;
-                        const data = LEVELS[newLvl];
+                    if (b1.level === b2.level) {
                         const mx = (b1.x + b2.x) / 2, my = (b1.y + b2.y) / 2;
-
                         balls.splice(j, 1);
                         balls.splice(i, 1);
+
+                        comboCount++;
+                        comboTimer = 95;
+                        const mult = Math.max(1, comboCount);
+
+                        if (b1.level === LEVELS.length - 1) {
+                            const megaPts = 2000 * mult;
+                            const megaCoins = Math.floor(1000 * state.upgMult);
+                            score += megaPts;
+                            state.coins += megaCoins;
+                            document.getElementById('score').textContent = score;
+                            if (score > state.bestScore) {
+                                state.bestScore = score;
+                                submitScoreToLb(state.bestScore);
+                            }
+                            updateUpgradeUI();
+                            saveProgress();
+                            spawnExplosion(mx, my, '#fbbf24');
+                            floatingTexts.push({ x: mx, y: my, text: `💥 МЕГА-ВЗРЫВ! +${megaPts} (+$${megaCoins})`, alpha: 1.6 });
+                            shakeTime = 16;
+                            playTone(920, 'sine', 0.3);
+                            return;
+                        }
+
+                        const newLvl = b1.level + 1;
+                        const data = LEVELS[newLvl];
                         balls.push({
                             x: mx, y: my, vx: 0, vy: -1.5,
                             level: newLvl, radius: data.radius,
                             scale: 0.45, dangerFrames: 0
                         });
 
-                        comboCount++;
-                        comboTimer = 95;
-                        const mult = Math.max(1, comboCount);
                         const pts = data.score * mult;
                         const earned = Math.max(1, Math.floor((newLvl + 1) * state.upgMult * (1 + (mult - 1) * 0.25)));
 
@@ -528,18 +552,6 @@ function updatePhysics() {
                         return;
                     }
 
-                    let nx = dx / (dist || 1), ny = dy / (dist || 1);
-                    let overlap = minDist - dist;
-                    b1.x -= nx * overlap * 0.5; b1.y -= ny * overlap * 0.5;
-                    b2.x += nx * overlap * 0.5; b2.y += ny * overlap * 0.5;
-
-                    let vel = (b2.vx - b1.vx) * nx + (b2.vy - b1.vy) * ny;
-                    if (vel < 0) {
-                        let imp = -1.25 * vel * 0.5;
-                        b1.vx -= imp * nx; b1.vy -= imp * ny;
-                        b2.vx += imp * nx; b2.vy += imp * ny;
-                    }
-                }
             }
         }
     }

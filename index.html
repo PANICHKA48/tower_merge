@@ -4,8 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Слияние: Построй Небоскрёб</title>
-    <link rel="stylesheet" href="style.css">
-    <script src="/sdk.js"></script>
+    <link rel="stylesheet" href="style.css?v=2">
+    <script src="vk-bridge.js?v=1"></script>
+    <script>
+        if (typeof vkBridge !== 'undefined') {
+            vkBridge.send('VKWebAppInit').catch(() => {});
+        }
+    </script>
+
 </head>
 <body>
 
@@ -119,9 +125,8 @@
     </div>
 </div>
 
-<script src="game.js"></script>
-<script src="features.js"></script>
-<script src="https://unpkg.com"></script>
-<script src="platform.js"></script>
+<script src="game.js?v=2"></script>
+<script src="features.js?v=2"></script>
+<script src="platform.js?v=2"></script>
 </body>
 </html>
