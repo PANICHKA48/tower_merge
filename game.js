@@ -155,12 +155,49 @@ function showRewarded(onReward) {
     });
 }
 
-
 let soundEnabled = true, audioCtx = null;
+let bgmTimer = null, bgmStep = 0;
+const BGM_CHORDS = [
+    [220.0, 261.6, 329.6], // Am
+    [174.6, 220.0, 261.6], // F
+    [130.8, 196.0, 246.9], // Cmaj7
+    [146.8, 220.0, 261.6]  // Dm7
+];
+
+function startBgMusic() {
+    if (bgmTimer || !soundEnabled) return;
+    bgmTimer = setInterval(() => {
+        if (!soundEnabled || isPaused || isGameOver) return;
+        try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') return;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(520, audioCtx.currentTime);
+            filter.connect(audioCtx.destination);
+
+            const chord = BGM_CHORDS[bgmStep++ % BGM_CHORDS.length];
+            chord.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+                osc.type = i === 0 ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.004, audioCtx.currentTime + 0.4);
+                gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 2.1);
+                osc.connect(gain); gain.connect(filter);
+                osc.start(); osc.stop(audioCtx.currentTime + 2.15);
+            });
+        } catch (e) {}
+    }, 2200);
+}
+
+
 function toggleSound() {
     soundEnabled = !soundEnabled;
     document.getElementById('sound-btn').textContent = soundEnabled ? '🔊' : '🔇';
+    if (soundEnabled) startBgMusic();
 }
+
 function playTone(freq, type = 'sine', dur = 0.12) {
     if (!soundEnabled || isPaused) return;
     try {
@@ -342,8 +379,13 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 
+const bgSparks = Array.from({ length: 18 }, () => ({
+    x: Math.random() * 400, y: Math.random() * 600,
+    r: 1 + Math.random() * 2, spd: 0.25 + Math.random() * 0.45,
+    alpha: 0.12 + Math.random() * 0.25
+}));
 let balls = [], particles = [], waves = [], floatingTexts = [];
-let score = 0, comboCount = 0, comboTimer = 0, shakeTime = 0;
+let score = 0, comboCount = 0, comboTimer = 0, shakeTime = 0, flashAlpha = 0, hitStopFrames = 0;
 let isGameOver = false, isPaused = false, canDrop = true, dynamiteMode = false;
 const DANGER_Y = 104;
 
@@ -456,6 +498,7 @@ function handlePointerDown(clientX, clientY) {
         scale: 1, dangerFrames: 0
     });
     playTone(230, 'triangle', 0.08);
+    startBgMusic();
     currentLevel = nextLevel;
     nextLevel = pickRandomSpawn();
     renderNextPreview();
@@ -484,6 +527,8 @@ function spawnExplosion(x, y, color) {
 
 function updatePhysics() {
     if (isGameOver || isPaused) return;
+    if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - 0.045);
+    if (hitStopFrames > 0) { hitStopFrames--; return; }
     if (comboTimer > 0 && --comboTimer === 0) comboCount = 0;
     if (shakeTime > 0) shakeTime--;
 
@@ -536,6 +581,7 @@ function updatePhysics() {
                             spawnExplosion(mx, my, '#fbbf24');
                             floatingTexts.push({ x: mx, y: my, text: `💥 МЕГА-ВЗРЫВ! +${megaPts} (+$${megaCoins})`, alpha: 1.6 });
                             shakeTime = 16;
+                            flashAlpha = 0.7; hitStopFrames = 15;
                             playTone(920, 'sine', 0.3);
                             return;
                         }
@@ -569,6 +615,7 @@ function updatePhysics() {
                             alpha: 1
                         });
                         shakeTime = Math.min(10, 3 + newLvl);
+                        if (newLvl >= 4) { flashAlpha = 0.35; hitStopFrames = 8 + newLvl; }
                         playTone(280 + newLvl * 70, 'sine', 0.16);
                         return;
                     }
@@ -627,6 +674,12 @@ function draw() {
     for (let gy = 32; gy < height; gy += 32) {
         ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(width, gy); ctx.stroke();
     }
+    for (let sp of bgSparks) {
+        sp.y -= sp.spd;
+        if (sp.y < -5) { sp.y = height + 5; sp.x = Math.random() * width; }
+        ctx.fillStyle = `rgba(250, 204, 21, ${sp.alpha})`;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2); ctx.fill();
+    }
 
     ctx.save();
     ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
@@ -643,8 +696,39 @@ function draw() {
     ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(pointerX, aimY); ctx.lineTo(pointerX, height); ctx.stroke();
     ctx.restore();
+    let dropY = height - aimR;
+    for (let b of balls) {
+        if (Math.abs(b.x - pointerX) < b.radius + aimR) {
+            const dy = Math.sqrt(Math.max(0, Math.pow(b.radius + aimR, 2) - Math.pow(b.x - pointerX, 2)));
+            dropY = Math.min(dropY, b.y - dy);
+        }
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pointerX, Math.max(aimY + 10, dropY), aimR, 0, Math.PI * 2);
+    ctx.strokeStyle = LEVELS[currentLevel].rim + '55';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.restore();
+
     drawItemGraphic(ctx, pointerX, aimY, currentLevel, aimR);
 }
+
+    for (let b of balls) {
+        if (b.vy > 3.2) {
+            const grad = ctx.createLinearGradient(b.x, b.y - b.radius * 2.2, b.x, b.y);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+            grad.addColorStop(1, LEVELS[b.level].rim + '44');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(b.x - b.radius * 0.75, b.y);
+            ctx.lineTo(b.x + b.radius * 0.75, b.y);
+            ctx.lineTo(b.x, b.y - b.radius * 2.4);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
 
     for (let b of balls) {
         b.squash = (b.squash || 0) * 0.82;
@@ -670,10 +754,19 @@ function draw() {
         ctx.save(); ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
         ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
+
     for (let ft of floatingTexts) {
-        ctx.save(); ctx.globalAlpha = ft.alpha; ctx.fillStyle = '#fbbf24';
-        ctx.font = '800 15px Arial'; ctx.textAlign = 'center';
+        ctx.save(); ctx.globalAlpha = ft.alpha;
+        ctx.font = '900 17px Arial'; ctx.textAlign = 'center';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(9, 13, 22, 0.85)';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = '#fbbf24';
         ctx.fillText(ft.text, ft.x, ft.y); ctx.restore();
+    }
+
+    if (flashAlpha > 0) {
+        ctx.fillStyle = `rgba(255, 250, 220, ${flashAlpha})`;
+        ctx.fillRect(0, 0, width, height);
     }
     ctx.restore();
 }
