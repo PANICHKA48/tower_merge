@@ -3,6 +3,8 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const GAME_ID = 'tower_merge';
 
 let cloudRestored = false;
+let cloudBestScore = 0;
+
 
 window.PlatformSDK = {
     type: 'web',
@@ -21,7 +23,11 @@ function getSupabaseHeaders(extraHeaders) {
 
 function syncLeaderToSupabase() {
     if (!SUPABASE_URL.startsWith('http') || typeof state === 'undefined') return;
+
     if (PlatformSDK.type === 'vk' && !cloudRestored) return;
+    const curBest = Math.max(state.bestScore || 0, typeof score !== 'undefined' ? score : 0);
+    if (cloudBestScore > 0 && curBest < cloudBestScore) return;
+
     if (!PlatformSDK.vkUserId) {
         PlatformSDK.vkUserId = new URLSearchParams(location.search).get('vk_user_id') || null;
     }
@@ -66,28 +72,36 @@ function restoreProgressFromSupabase() {
         cloudRestored = true;
         if (!Array.isArray(rows) || rows.length === 0) return;
         const [row] = rows;
+        cloudBestScore = Math.max(cloudBestScore, row.score || 0);
         let changed = false;
 
         if (row.save_data) {
             try {
                 const parsed = JSON.parse(row.save_data);
-                if (parsed.state && (parsed.state.bestScore || 0) >= (state.bestScore || 0)) {
-                    Object.assign(state, parsed.state);
-                    changed = true;
+                if (parsed.state) {
+                    if ((parsed.state.bestScore || 0) > (state.bestScore || 0)) {
+                        state.bestScore = parsed.state.bestScore;
+                        changed = true;
+                    }
+                    if ((parsed.state.coins || 0) > (state.coins || 0) && (parsed.state.bestScore || 0) >= (state.bestScore || 0)) {
+                        state.coins = parsed.state.coins;
+                        changed = true;
+                    }
+                    state.upgMult = Math.max(state.upgMult || 1, parsed.state.upgMult || 1);
+                    state.upgStart = Math.max(state.upgStart || 1, parsed.state.upgStart || 1);
+                    state.upgAuto = Math.max(state.upgAuto || 0, parsed.state.upgAuto || 0);
                 }
-                if (parsed.extraState && typeof extraState !== 'undefined' && (parsed.extraState.accountLvl || 1) >= (extraState.accountLvl || 1)) {
-                    Object.assign(extraState, parsed.extraState);
-                    changed = true;
+                if (parsed.extraState && typeof extraState !== 'undefined') {
+                    if ((parsed.extraState.accountLvl || 1) > (extraState.accountLvl || 1)) {
+                        Object.assign(extraState, parsed.extraState);
+                        changed = true;
+                    }
                 }
             } catch (e) {}
         }
 
         if ((row.score || 0) > (state.bestScore || 0)) { state.bestScore = row.score; changed = true; }
         if (typeof extraState !== 'undefined' && (row.rank || 1) > (extraState.accountLvl || 1)) { extraState.accountLvl = row.rank; changed = true; }
-        if ((row.score || 0) >= (state.bestScore || 0) && typeof row.coins === 'number' && row.coins !== state.coins) {
-            state.coins = row.coins;
-            changed = true;
-        }
 
         if (changed) {
             if (typeof saveProgress === 'function') saveProgress();
@@ -200,6 +214,8 @@ function shareGameWithFriends(withBonus) {
     const isVk = location.search.includes('vk_') || location.hash.includes('vk_') || (document.referrer && document.referrer.includes('vk.'));
     if (isVk) {
         PlatformSDK.type = 'vk';
+        restoreProgressFromSupabase();
+
         setTimeout(restoreProgressFromSupabase, 350);
         setTimeout(() => {
             fetch(`${SUPABASE_URL}/rest/v1/leaders?game_id=eq.${GAME_ID}&select=user_id,name,photo,score,rank,coins&order=score.desc&limit=50`, {
