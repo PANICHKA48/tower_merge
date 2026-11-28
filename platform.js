@@ -294,7 +294,6 @@ function shareGameWithFriends(withBonus) {
                 };
                 window.addEventListener('resize', applyFsStyle);
 
-                };
                 fsBtn.onclick = () => {
                     if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
                     else document.exitFullscreen().catch(() => {});
