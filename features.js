@@ -130,18 +130,19 @@ const MERGE_DAILY_CALENDAR = [
 ];
 
 function getMergeDailyState() {
-    const today = new Date();
-    const todayStr = today.toDateString();
-    const yesterday = new Date(today.getTime() - 86400000).toDateString();
+    const now = Date.now();
+    const todayStr = new Date().toDateString();
+    const lastTs = Number(extraState.lastDailyTs || 0);
     let dayIdx = parseInt(extraState.dailyDayIdx || '0', 10);
-    const claimedToday = extraState.lastDailyDate === todayStr;
+    const claimedToday = extraState.lastDailyDate === todayStr || (lastTs > 0 && (now - lastTs) < 72000000);
 
-    if (!claimedToday && extraState.lastDailyDate && extraState.lastDailyDate !== yesterday) {
+    if (!claimedToday && lastTs > 0 && (now - lastTs) > 172800000) {
         dayIdx = 0;
     }
     if (dayIdx < 0 || dayIdx >= 7) dayIdx = 0;
     return { dayIdx, claimedToday, todayStr };
 }
+
 
 function openDaily() {
     closeModals();
@@ -188,6 +189,7 @@ function claimDaily(mult) {
     const item = MERGE_DAILY_CALENDAR[dayIdx];
     const give = () => {
         extraState.lastDailyDate = todayStr;
+        extraState.lastDailyTs = Date.now();
         extraState.dailyDayIdx = (dayIdx + 1) % 7;
         state.coins += item.coins * mult;
         saveExtra();
@@ -315,9 +317,6 @@ window.addEventListener('load', () => {
             <button id="n-save-btn" class="action-btn btn-ad modal-btn" style="background:#16a34a;" onclick="savePlayerNick()">
                 ✔ Сохранить имя
             </button>
-            <button id="n-auth-btn" class="action-btn btn-boost modal-btn" style="display:none;" onclick="authYandexProfile()">
-                🔑 Войти в Яндекс ID
-            </button>
             <button id="n-close-btn" class="action-btn btn-restart modal-btn-sm" onclick="closeModals()">
                 Закрыть
             </button>
@@ -328,6 +327,12 @@ window.addEventListener('load', () => {
         var inp = document.getElementById('nick-input');
         inp.addEventListener('mousedown', e => e.stopPropagation());
         inp.addEventListener('touchstart', e => e.stopPropagation());
+        inp.addEventListener('focus', () => {
+            modal.classList.add('kb-open');
+            setTimeout(() => inp.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+        });
+        inp.addEventListener('blur', () => modal.classList.remove('kb-open'));
+
     }
 });
 
@@ -358,13 +363,6 @@ function openProfileModal() {
     var inp = document.getElementById('nick-input');
     inp.value = extraState.playerName || '';
 
-    var authBtn = document.getElementById('n-auth-btn');
-    if (yandexPlayer && typeof yandexPlayer.isAuthorized === 'function' && !yandexPlayer.isAuthorized()) {
-        authBtn.style.display = 'flex';
-    } else {
-        authBtn.style.display = 'none';
-    }
-
     modal.style.display = 'flex';
 }
 // Сохранение введённого никнейма
@@ -377,19 +375,6 @@ function savePlayerNick() {
     playTone(640, 'sine', 0.15);                     // Звук подтверждения
     closeModals();                                   // Закрываем окно
     openLeaderboard();                               // Сразу открываем Топ, чтобы игрок увидел своё имя!
-}
-
-// Кнопка авторизации через Яндекс ID (чтобы реальный профиль Яндекса подтянулся в глобальный топ)
-function authYandexProfile() {
-    if (!ysdk || !ysdk.auth) return;
-    ysdk.auth.openAuthDialog().then(() => {
-        // После успешного входа перезагружаем данные игрока
-        return ysdk.getPlayer({ scopes: true });
-    }).then(_p => {
-        yandexPlayer = _p;
-        closeModals();
-        openLeaderboard();
-    }).catch(() => {});
 }
 
 // Обновляем отображение таблицы лидеров, чтобы в строке игрока показывался его выбранный никнейм

@@ -365,9 +365,13 @@ input, textarea {
     user-select: text !important;
 }
 
-.modal:has(input:focus) {
+.modal:has(input:focus),
+.modal.kb-open {
+    position: fixed !important;
+    inset: 0 !important;
     justify-content: flex-start !important;
-    padding-top: 24px !important;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 14px) !important;
+    z-index: 9999 !important;
 }
 
 /* === ФИКСАЦИЯ 9 КНОПОК В ШАПКЕ ПРИ ЛЮБОМ БАЛАНСЕ === */

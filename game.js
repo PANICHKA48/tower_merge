@@ -559,6 +559,8 @@ canvas.addEventListener('touchstart', e => {
     handlePointerMove(touch.clientX);
 }, { passive: false });
 
+canvas.addEventListener('touchcancel', () => { touchAiming = false; });
+
 canvas.addEventListener('touchmove', e => {
     e.preventDefault();
     if (!touchAiming || dynamiteMode) return;

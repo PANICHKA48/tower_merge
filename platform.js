@@ -190,25 +190,14 @@ async function openGlobalMergeLeaderboard(sortBy = 'score') {
     }
 }
 
-function shareGameWithFriends(withBonus) {
+function shareGameWithFriends() {
     const appId = new URLSearchParams(location.search).get('vk_app_id') || '';
     const appUrl = appId ? 'https://vk.com' + '/app' + appId : 'https://vk.com';
-    const rewardOnce = () => {
-        const today = new Date().toDateString();
-        if (withBonus && PlatformSDK.lastShareBonusDay !== today && typeof state !== 'undefined') {
-            PlatformSDK.lastShareBonusDay = today;
-            localStorage.setItem('vk_merge_share_day', today);
-            state.coins += 500;
-            if (typeof saveProgress === 'function') saveProgress();
-            if (typeof updateUpgradeUI === 'function') updateUpgradeUI();
-            if (typeof floatingTexts !== 'undefined') floatingTexts.push({ x: width / 2, y: height / 2, text: '👥 Репост: +$500!', alpha: 1.5 });
-            if (typeof playTone === 'function') playTone(820, 'sine', 0.25);
-        }
-    };
     if (typeof vkBridge !== 'undefined') {
-        vkBridge.send('VKWebAppShare', { link: appUrl }).then(rewardOnce).catch(() => {});
+        vkBridge.send('VKWebAppShare', { link: appUrl }).catch(() => {});
     }
 }
+
 
 (function initUniversalPlatform() {
     const isVk = location.search.includes('vk_') || location.hash.includes('vk_') || (document.referrer && document.referrer.includes('vk.'));
@@ -343,8 +332,8 @@ function shareGameWithFriends(withBonus) {
                 btn.id = 'vk-share-modal-btn';
                 btn.className = 'action-btn modal-btn';
                 btn.style.cssText = 'background:linear-gradient(135deg,#2563eb,#7c3aed);';
-                btn.textContent = '👥 Поделиться рекордом (+$500)';
-                btn.onclick = () => shareGameWithFriends(true);
+                btn.textContent = '👥 Поделиться рекордом';
+                btn.onclick = () => shareGameWithFriends();
                 const lastBtn = overModal.querySelector('button:last-of-type');
                 if (lastBtn) overModal.insertBefore(btn, lastBtn); else overModal.appendChild(btn);
             }
