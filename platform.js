@@ -283,9 +283,10 @@ function shareGameWithFriends(withBonus) {
                 const applyFsStyle = () => {
                     const wrap = document.getElementById('game-wrapper');
                     if (document.fullscreenElement && wrap) {
-                        wrap.style.width = savedW + 'px';
-                        wrap.style.height = savedH + 'px';
-                        wrap.style.maxHeight = savedH + 'px';
+                        wrap.style.setProperty('width', savedW + 'px', 'important');
+                        wrap.style.setProperty('height', savedH + 'px', 'important');
+                        wrap.style.setProperty('max-height', savedH + 'px', 'important');
+                        wrap.style.setProperty('min-height', savedH + 'px', 'important');
                         wrap.style.flexShrink = '0';
                         const scale = Math.min((window.innerWidth - 16) / savedW, (window.innerHeight - 16) / savedH);
                         wrap.style.transform = `scale(${scale.toFixed(3)})`;
@@ -293,9 +294,10 @@ function shareGameWithFriends(withBonus) {
                         if (typeof resizeCanvas === 'function') resizeCanvas();
                         fsBtn.textContent = '🗗';
                     } else if (wrap) {
-                        wrap.style.width = '';
-                        wrap.style.height = '';
-                        wrap.style.maxHeight = '';
+                        wrap.style.removeProperty('width');
+                        wrap.style.removeProperty('height');
+                        wrap.style.removeProperty('max-height');
+                        wrap.style.removeProperty('min-height');
                         wrap.style.flexShrink = '';
                         wrap.style.transform = '';
                         wrap.style.transformOrigin = '';
@@ -303,6 +305,7 @@ function shareGameWithFriends(withBonus) {
                         fsBtn.textContent = '⛶';
                     }
                 };
+
                 window.addEventListener('resize', applyFsStyle);
                 fsBtn.onclick = () => {
                     const wrap = document.getElementById('game-wrapper');

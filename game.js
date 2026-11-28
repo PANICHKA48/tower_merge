@@ -527,7 +527,8 @@ function handlePointerDown(clientX, clientY) {
     }
 
     handlePointerMove(clientX);
-    if (!canDrop || balls.some(b => b.y - b.radius < DANGER_Y + 30)) return;
+    if (!canDrop || balls.some(b => b.vy > 1.2 && b.y - b.radius < DANGER_Y + 25)) return;
+
     canDrop = false;
     const spawnR = LEVELS[currentLevel].radius;
     balls.push({
