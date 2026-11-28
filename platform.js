@@ -6,9 +6,11 @@ let cloudRestored = false;
 let cloudBestScore = 0;
 
 
+const _sp = new URLSearchParams(location.search);
 window.PlatformSDK = {
     type: 'web',
-    vkUserId: new URLSearchParams(location.search).get('vk_user_id') || null,
+    vkUserId: _sp.get('vk_user_id') || null,
+    okUserId: _sp.get('logged_user_id') || _sp.get('ok_user_id') || null,
     vkPhoto: '',
     lastShareBonusDay: localStorage.getItem('vk_merge_share_day') || ''
 };
@@ -28,16 +30,18 @@ function syncLeaderToSupabase() {
     const curBest = Math.max(state.bestScore || 0, typeof score !== 'undefined' ? score : 0);
     if (cloudBestScore > 0 && curBest < cloudBestScore) return;
 
-    if (!PlatformSDK.vkUserId) {
-        PlatformSDK.vkUserId = new URLSearchParams(location.search).get('vk_user_id') || null;
+    if (!PlatformSDK.vkUserId && !PlatformSDK.okUserId) {
+        const sp = new URLSearchParams(location.search);
+        PlatformSDK.vkUserId = sp.get('vk_user_id') || null;
+        PlatformSDK.okUserId = sp.get('logged_user_id') || sp.get('ok_user_id') || null;
     }
-    if (PlatformSDK.type === 'vk' && !PlatformSDK.vkUserId) return;
+    if (PlatformSDK.type === 'vk' && !PlatformSDK.vkUserId && !PlatformSDK.okUserId) return;
 
-    const uid = PlatformSDK.vkUserId ? 'vk_' + PlatformSDK.vkUserId : (localStorage.getItem('guest_merge_uid') || (() => {
+    const uid = PlatformSDK.vkUserId ? 'vk_' + PlatformSDK.vkUserId : (PlatformSDK.okUserId ? 'ok_' + PlatformSDK.okUserId : (localStorage.getItem('guest_merge_uid') || (() => {
         const id = 'web_' + Math.random().toString(36).slice(2, 10);
         localStorage.setItem('guest_merge_uid', id);
         return id;
-    })());
+    })()));
 
     const pName = (typeof extraState !== 'undefined' && extraState.playerName) ? extraState.playerName : 'Строитель';
     const pScore = Math.max(state.bestScore || 0, typeof score !== 'undefined' ? score : 0);
@@ -61,10 +65,13 @@ function syncLeaderToSupabase() {
 }
 
 function restoreProgressFromSupabase() {
-    const vkId = PlatformSDK.vkUserId || new URLSearchParams(location.search).get('vk_user_id');
-    if (!vkId || typeof state === 'undefined') return;
+    const sp = new URLSearchParams(location.search);
+    const vkId = PlatformSDK.vkUserId || sp.get('vk_user_id');
+    const okId = PlatformSDK.okUserId || sp.get('logged_user_id') || sp.get('ok_user_id');
+    const cloudUid = vkId ? 'vk_' + vkId : (okId ? 'ok_' + okId : null);
+    if (!cloudUid || typeof state === 'undefined') return;
 
-    fetch(SUPABASE_URL + '/rest/v1/leaders?game_id=eq.' + GAME_ID + '&user_id=eq.vk_' + vkId + '&limit=1', {
+    fetch(SUPABASE_URL + '/rest/v1/leaders?game_id=eq.' + GAME_ID + '&user_id=eq.' + cloudUid + '&limit=1', {
         headers: getSupabaseHeaders()
     })
     .then(r => r.json())
@@ -142,7 +149,7 @@ async function openGlobalMergeLeaderboard(sortBy = 'score') {
     const rowsBox = document.createElement('div');
     listEl.appendChild(rowsBox);
 
-    const myUid = PlatformSDK.vkUserId ? 'vk_' + PlatformSDK.vkUserId : localStorage.getItem('guest_merge_uid');
+    const myUid = PlatformSDK.vkUserId ? 'vk_' + PlatformSDK.vkUserId : (PlatformSDK.okUserId ? 'ok_' + PlatformSDK.okUserId : localStorage.getItem('guest_merge_uid'));
     const cacheKey = 'merge_lb_cache_' + sortBy;
 
     const renderRows = (rows) => {
@@ -191,8 +198,12 @@ async function openGlobalMergeLeaderboard(sortBy = 'score') {
 }
 
 function shareGameWithFriends() {
-    const appId = new URLSearchParams(location.search).get('vk_app_id') || '';
-    const appUrl = appId ? 'https://vk.com' + '/app' + appId : 'https://vk.com';
+    const sp = new URLSearchParams(location.search);
+    const isOk = Boolean(PlatformSDK.okUserId || sp.get('logged_user_id') || (document.referrer && document.referrer.includes('ok.ru')));
+    const appId = sp.get('vk_app_id') || '';
+    const appUrl = isOk
+        ? (appId ? 'https://ok.ru' + appId : 'https://ok.ru')
+        : (appId ? 'https://vk.com' + appId : 'https://vk.com');
     if (typeof vkBridge !== 'undefined') {
         vkBridge.send('VKWebAppShare', { link: appUrl }).catch(() => {});
     }
@@ -200,7 +211,7 @@ function shareGameWithFriends() {
 
 
 (function initUniversalPlatform() {
-    const isVk = location.search.includes('vk_') || location.hash.includes('vk_') || (document.referrer && document.referrer.includes('vk.'));
+    const isVk = location.search.includes('vk_') || location.hash.includes('vk_') || location.search.includes('logged_user_id') || (document.referrer && (document.referrer.includes('vk.') || document.referrer.includes('ok.ru')));
     if (isVk) {
         PlatformSDK.type = 'vk';
         restoreProgressFromSupabase();
