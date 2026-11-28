@@ -194,7 +194,7 @@ for (let sIdx = 0; sIdx < LEVELS.length; sIdx++) {
     const img = new Image();
     img.loaded = false;
     img.onload = () => { img.loaded = true; drawEvoStrip(); };
-    img.src = `img/lvl${sIdx}.png?v=1`;
+    img.src = `img/lvl1${sIdx}.png?v=1`;
     LEVEL_SPRITES.push(img);
 }
 
