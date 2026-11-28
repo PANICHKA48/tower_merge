@@ -508,7 +508,7 @@ function handlePointerDown(clientX, clientY) {
     }
 
     handlePointerMove(clientX);
-    if (!canDrop) return;
+    if (!canDrop || balls.some(b => b.y - b.radius < DANGER_Y + 30)) return;
     canDrop = false;
     const spawnR = LEVELS[currentLevel].radius;
     balls.push({
@@ -521,7 +521,7 @@ function handlePointerDown(clientX, clientY) {
     currentLevel = nextLevel;
     nextLevel = pickRandomSpawn();
     renderNextPreview();
-    setTimeout(() => { canDrop = true; }, 400);
+    setTimeout(() => { canDrop = true; }, 680);
 }
 
 canvas.addEventListener('mousemove', e => handlePointerMove(e.clientX));

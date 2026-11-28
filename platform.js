@@ -282,11 +282,16 @@ function shareGameWithFriends(withBonus) {
                 const applyFsStyle = () => {
                     const wrap = document.getElementById('game-wrapper');
                     if (document.fullscreenElement && wrap) {
-                        const scale = Math.min(window.innerWidth / 440, window.innerHeight / 790);
+                        wrap.style.transform = '';
+                        const w = wrap.offsetWidth || 430;
+                        const h = wrap.offsetHeight || 840;
+                        const scale = Math.min((window.innerWidth - 16) / w, (window.innerHeight - 16) / h);
+                        wrap.style.flexShrink = '0';
                         wrap.style.transform = `scale(${scale.toFixed(3)})`;
                         wrap.style.transformOrigin = 'center center';
                         fsBtn.textContent = '🗗';
                     } else if (wrap) {
+                        wrap.style.flexShrink = '';
                         wrap.style.transform = '';
                         wrap.style.transformOrigin = '';
                         fsBtn.textContent = '⛶';
