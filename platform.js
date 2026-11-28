@@ -337,6 +337,55 @@ function shareGameWithFriends() {
 
             }
 
+            if (topBar && !document.getElementById('more-games-btn')) {
+                fetch(`${SUPABASE_URL}/rest/v1/games_catalog?active=eq.true&game_id=neq.${GAME_ID}&order=sort_order.asc`, {
+                    headers: getSupabaseHeaders()
+                })
+                .then(r => r.json())
+                .then(games => {
+                    const isOk = Boolean(PlatformSDK.okUserId);
+                    const list = Array.isArray(games) ? games.filter(g => {
+                        const url = isOk ? g.ok_url : g.vk_url;
+                        return url && (url.includes('://vk.com') || url.includes('ok.ru/game/'));
+                    }) : [];
+                    if (list.length === 0) return;
+
+                    const mgBtn = document.createElement('button');
+                    mgBtn.className = 'icon-btn';
+                    mgBtn.id = 'more-games-btn';
+                    mgBtn.title = 'Другие игры';
+                    mgBtn.textContent = '🎮';
+                    mgBtn.onclick = () => {
+                        if (typeof closeModals === 'function') closeModals();
+                        let m = document.getElementById('more-games-modal');
+                        if (!m) {
+                            m = document.createElement('div');
+                            m.id = 'more-games-modal';
+                            m.className = 'modal';
+                            document.getElementById('game-wrapper').appendChild(m);
+                        }
+                        m.innerHTML = `<h2>🎮 Наши игры</h2>
+                            <div class="modal-list">${list.map(g => {
+                                const targetUrl = isOk ? g.ok_url : g.vk_url;
+                                return `<div class="card-item" style="gap:10px;">
+                                    <div style="display:flex;align-items:center;gap:10px;text-align:left;">
+                                        ${g.icon_url ? `<img src="${g.icon_url}" style="width:42px;height:42px;border-radius:10px;object-fit:cover;">` : ''}
+                                        <div>
+                                            <div style="font-weight:800;font-size:13px;color:#fff;">${g.title}</div>
+                                            <div style="font-size:11px;color:#94a3b8;">${g.subtitle || ''}</div>
+                                        </div>
+                                    </div>
+                                    <button class="mini-btn equipped" onclick="window.open('${targetUrl}', '_blank')">Играть</button>
+                                </div>`;
+                            }).join('')}
+                            </div>
+                            <button class="action-btn btn-gray modal-btn-sm" onclick="document.getElementById('more-games-modal').style.display='none'">Закрыть</button>`;
+                        m.style.display = 'flex';
+                    };
+                    topBar.appendChild(mgBtn);
+                }).catch(() => {});
+            }
+
             const overModal = document.getElementById('game-over-modal');
             if (overModal && !document.getElementById('vk-share-modal-btn')) {
                 const btn = document.createElement('button');
