@@ -346,10 +346,18 @@ function drawItemGraphic(c, x, y, idx, r) {
 function drawEvoStrip() {
     const ec = document.getElementById('evoCanvas');
     if (!ec) return;
-    ec.width = ec.parentElement.clientWidth || 380;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = ec.parentElement.clientWidth || 380;
+    ec.width = cssW * dpr;
+    ec.height = 28 * dpr;
+    ec.style.width = cssW + 'px';
+    ec.style.height = '28px';
     const ectx = ec.getContext('2d');
-    ectx.clearRect(0, 0, ec.width, 28);
-    const step = ec.width / LEVELS.length;
+    ectx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ectx.imageSmoothingEnabled = true;
+    ectx.imageSmoothingQuality = 'high';
+    ectx.clearRect(0, 0, cssW, 28);
+    const step = cssW / LEVELS.length;
     for (let i = 0; i < LEVELS.length; i++) {
         const cx = step * i + step / 2;
         drawItemGraphic(ectx, cx, 14, i, 10);
@@ -370,14 +378,19 @@ const container = document.getElementById('canvas-container');
 let width = 360, height = 500;
 function resizeCanvas() {
     if (container.clientWidth > 0 && container.clientHeight > 0) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         width = container.clientWidth;
         height = container.clientHeight;
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
     }
     drawEvoStrip();
 }
 window.addEventListener('resize', resizeCanvas);
+
 
 const bgSparks = Array.from({ length: 18 }, () => ({
     x: Math.random() * 400, y: Math.random() * 600,
@@ -400,6 +413,12 @@ let nextLevel = pickRandomSpawn();
 let pointerX = width / 2;
 
 function renderNextPreview() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    nextCanvas.width = 38 * dpr;
+    nextCanvas.height = 38 * dpr;
+    nextCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    nextCtx.imageSmoothingEnabled = true;
+    nextCtx.imageSmoothingQuality = 'high';
     nextCtx.clearRect(0, 0, 38, 38);
     drawItemGraphic(nextCtx, 19, 19, nextLevel, 15);
 }

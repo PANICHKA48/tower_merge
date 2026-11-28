@@ -282,18 +282,23 @@ function shareGameWithFriends(withBonus) {
                 const applyFsStyle = () => {
                     const wrap = document.getElementById('game-wrapper');
                     if (document.fullscreenElement && wrap) {
-                        wrap.style.transform = '';
-                        const w = wrap.offsetWidth || 430;
-                        const h = wrap.offsetHeight || 840;
-                        const scale = Math.min((window.innerWidth - 16) / w, (window.innerHeight - 16) / h);
+                        wrap.style.width = '430px';
+                        wrap.style.height = '780px';
+                        wrap.style.maxHeight = '780px';
                         wrap.style.flexShrink = '0';
+                        const scale = Math.min((window.innerWidth - 16) / 430, (window.innerHeight - 16) / 780);
                         wrap.style.transform = `scale(${scale.toFixed(3)})`;
                         wrap.style.transformOrigin = 'center center';
+                        if (typeof resizeCanvas === 'function') resizeCanvas();
                         fsBtn.textContent = '🗗';
                     } else if (wrap) {
+                        wrap.style.width = '';
+                        wrap.style.height = '';
+                        wrap.style.maxHeight = '';
                         wrap.style.flexShrink = '';
                         wrap.style.transform = '';
                         wrap.style.transformOrigin = '';
+                        if (typeof resizeCanvas === 'function') resizeCanvas();
                         fsBtn.textContent = '⛶';
                     }
                 };
