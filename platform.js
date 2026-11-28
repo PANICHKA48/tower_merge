@@ -280,19 +280,20 @@ function shareGameWithFriends(withBonus) {
                 fsBtn.title = 'На весь экран';
                 fsBtn.textContent = '⛶';
                 const applyFsStyle = () => {
-                    let fsStyle = document.getElementById('vk-merge-fs-style');
-                    if (document.fullscreenElement) {
-                        if (!fsStyle) {
-                            fsStyle = document.createElement('style');
-                            fsStyle.id = 'vk-merge-fs-style';
-                            fsStyle.textContent = `#game-wrapper { max-height: 100vh !important; height: 100vh !important; border-radius: 0 !important; }`;
-                            document.head.appendChild(fsStyle);
-                        }
+                    const wrap = document.getElementById('game-wrapper');
+                    if (document.fullscreenElement && wrap) {
+                        const scale = Math.min(window.innerWidth / 440, window.innerHeight / 790);
+                        wrap.style.transform = `scale(${scale.toFixed(3)})`;
+                        wrap.style.transformOrigin = 'center center';
                         fsBtn.textContent = '🗗';
-                    } else {
-                        if (fsStyle) fsStyle.remove();
+                    } else if (wrap) {
+                        wrap.style.transform = '';
+                        wrap.style.transformOrigin = '';
                         fsBtn.textContent = '⛶';
                     }
+                };
+                window.addEventListener('resize', applyFsStyle);
+
                 };
                 fsBtn.onclick = () => {
                     if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});

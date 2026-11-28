@@ -406,7 +406,7 @@ function renderNextPreview() {
 
 function getUpgradeCost(type) {
     if (type === 'mult') return Math.floor(50 * Math.pow(1.75, state.upgMult - 1));
-    if (type === 'start') return Math.floor(120 * Math.pow(2.4, state.upgStart - 1));
+    if (type === 'start') return [0, 1200, 4500, 15000][state.upgStart] || 15000;
     if (type === 'auto') return Math.floor(80 * Math.pow(1.85, state.upgAuto));
     return 100;
 }
@@ -424,9 +424,20 @@ function updateUpgradeUI() {
 
     const cStart = getUpgradeCost('start');
     const maxS = state.upgStart >= 4;
+    const reqAccLvl = state.upgStart * 5;
+    const curAccLvl = (typeof extraState !== 'undefined' && extraState.accountLvl) ? extraState.accountLvl : 1;
     document.getElementById('lvl-start').textContent = maxS ? 'MAX' : `${t('lvl')} ${state.upgStart}`;
-    document.getElementById('cost-start').textContent = maxS ? '—' : `$ ${cStart}`;
-    document.getElementById('upg-start').disabled = maxS || state.coins < cStart;
+    if (maxS) {
+        document.getElementById('cost-start').textContent = '—';
+        document.getElementById('upg-start').disabled = true;
+    } else if (curAccLvl < reqAccLvl) {
+        document.getElementById('cost-start').textContent = `🔒 С Ур. ${reqAccLvl}`;
+        document.getElementById('upg-start').disabled = true;
+    } else {
+        document.getElementById('cost-start').textContent = `$ ${cStart}`;
+        document.getElementById('upg-start').disabled = state.coins < cStart;
+    }
+
 
     const cAuto = getUpgradeCost('auto');
     document.getElementById('lvl-auto').textContent = `${t('lvl')} ${state.upgAuto}`;
@@ -436,6 +447,14 @@ function updateUpgradeUI() {
 
 function buyUpgrade(type) {
     const cost = getUpgradeCost(type);
+    if (type === 'start' && state.upgStart < 4) {
+        const reqAccLvl = state.upgStart * 5;
+        const curAccLvl = (typeof extraState !== 'undefined' && extraState.accountLvl) ? extraState.accountLvl : 1;
+        if (curAccLvl < reqAccLvl) {
+            floatingTexts.push({ x: width / 2, y: height / 2, text: `🔒 Нужен Ур. ${reqAccLvl} строителя!`, alpha: 1.4 });
+            return;
+        }
+    }
     if (state.coins < cost || (type === 'start' && state.upgStart >= 4)) return;
     state.coins -= cost;
     if (type === 'mult') state.upgMult++;

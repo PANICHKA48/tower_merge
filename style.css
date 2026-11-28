@@ -369,3 +369,21 @@ input, textarea {
     justify-content: flex-start !important;
     padding-top: 24px !important;
 }
+
+/* === ФИКСАЦИЯ 9 КНОПОК В ШАПКЕ ПРИ ЛЮБОМ БАЛАНСЕ === */
+.top-bar {
+    gap: 2px !important;
+    width: 100% !important;
+}
+.top-bar .icon-btn {
+    padding: 5px 5px !important;
+    min-width: 26px !important;
+    font-size: 11px !important;
+    flex-shrink: 1 !important;
+}
+.top-bar .coins-pill {
+    padding: 4px 6px !important;
+    font-size: 11px !important;
+    gap: 3px !important;
+    flex-shrink: 1 !important;
+}
