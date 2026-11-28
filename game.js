@@ -507,13 +507,31 @@ function handlePointerDown(clientX, clientY) {
 
 canvas.addEventListener('mousemove', e => handlePointerMove(e.clientX));
 canvas.addEventListener('mousedown', e => handlePointerDown(e.clientX, e.clientY));
-canvas.addEventListener('touchmove', e => {
-    e.preventDefault();
-    handlePointerMove(e.touches[0].clientX);
-}, { passive: false });
+
+let touchAiming = false;
 canvas.addEventListener('touchstart', e => {
     e.preventDefault();
-    handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+    const touch = e.touches[0];
+    if (dynamiteMode) {
+        handlePointerDown(touch.clientX, touch.clientY);
+        return;
+    }
+    touchAiming = true;
+    handlePointerMove(touch.clientX);
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!touchAiming || dynamiteMode) return;
+    handlePointerMove(e.touches[0].clientX);
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+    e.preventDefault();
+    if (!touchAiming || dynamiteMode) return;
+    touchAiming = false;
+    const touch = e.changedTouches[0];
+    handlePointerDown(touch.clientX, touch.clientY);
 }, { passive: false });
 
 function spawnExplosion(x, y, color) {

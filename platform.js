@@ -169,7 +169,11 @@ async function openGlobalMergeLeaderboard(sortBy = 'score') {
             localStorage.setItem(cacheKey, JSON.stringify(rows));
             renderRows(rows);
         }
-    } catch (e) {}
+    } catch (e) {
+        if (!rowsBox.querySelector('.card-item')) {
+            rowsBox.innerHTML = '<div style="padding:16px;text-align:center;color:#94a3b8;font-size:13px;">⚠️ Нет связи с сервером. Попробуйте ещё раз</div>';
+        }
+    }
 }
 
 function shareGameWithFriends(withBonus) {
@@ -197,6 +201,18 @@ function shareGameWithFriends(withBonus) {
     if (isVk) {
         PlatformSDK.type = 'vk';
         setTimeout(restoreProgressFromSupabase, 350);
+        setTimeout(() => {
+            fetch(`${SUPABASE_URL}/rest/v1/leaders?game_id=eq.${GAME_ID}&select=user_id,name,photo,score,rank,coins&order=score.desc&limit=50`, {
+                headers: getSupabaseHeaders()
+            })
+            .then(r => r.json())
+            .then(rows => {
+                if (Array.isArray(rows) && rows.length > 0) {
+                    localStorage.setItem('merge_lb_cache_score', JSON.stringify(rows));
+                }
+            })
+            .catch(() => {});
+        }, 800);
         const hookVk = () => {
             if (typeof vkBridge === 'undefined' || PlatformSDK.vkHooked) return;
             PlatformSDK.vkHooked = true;
@@ -249,11 +265,42 @@ function shareGameWithFriends(withBonus) {
             syncLeaderToSupabase();
         };
 
+        window.openLeaderboard = () => {
+            syncLeaderToSupabase();
+            openGlobalMergeLeaderboard('score');
+        };
+
         if (PlatformSDK.type === 'vk') {
-            window.openLeaderboard = () => {
-                syncLeaderToSupabase();
-                openGlobalMergeLeaderboard('score');
-            };
+            const topBar = document.querySelector('.top-bar');
+            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+            if (topBar && !isMobile && !document.getElementById('fullscreen-btn')) {
+                const fsBtn = document.createElement('button');
+                fsBtn.className = 'icon-btn';
+                fsBtn.id = 'fullscreen-btn';
+                fsBtn.title = 'На весь экран';
+                fsBtn.textContent = '⛶';
+                const applyFsStyle = () => {
+                    let fsStyle = document.getElementById('vk-merge-fs-style');
+                    if (document.fullscreenElement) {
+                        if (!fsStyle) {
+                            fsStyle = document.createElement('style');
+                            fsStyle.id = 'vk-merge-fs-style';
+                            fsStyle.textContent = `#game-wrapper { max-height: 100vh !important; height: 100vh !important; border-radius: 0 !important; }`;
+                            document.head.appendChild(fsStyle);
+                        }
+                        fsBtn.textContent = '🗗';
+                    } else {
+                        if (fsStyle) fsStyle.remove();
+                        fsBtn.textContent = '⛶';
+                    }
+                };
+                fsBtn.onclick = () => {
+                    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+                    else document.exitFullscreen().catch(() => {});
+                };
+                document.addEventListener('fullscreenchange', applyFsStyle);
+                topBar.appendChild(fsBtn);
+            }
 
             const overModal = document.getElementById('game-over-modal');
             if (overModal && !document.getElementById('vk-share-modal-btn')) {
@@ -269,4 +316,5 @@ function shareGameWithFriends(withBonus) {
         }
     });
 })();
+
 

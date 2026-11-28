@@ -342,3 +342,30 @@ html, body {
     }
     .controls .btn-restart { flex: 0 0 38px !important; }
 }
+
+/* === ПОЛИРОВКА МОДАЛЬНЫХ ОКОН И КЛАВИАТУРЫ (КАК В НЕОНОВЫХ КОЛБАХ) === */
+#game-wrapper {
+    position: relative;
+    overflow: hidden;
+}
+
+.modal {
+    border-radius: 20px;
+}
+
+.modal-list {
+    scrollbar-width: none;
+}
+.modal-list::-webkit-scrollbar {
+    display: none;
+}
+
+input, textarea {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+}
+
+.modal:has(input:focus) {
+    justify-content: flex-start !important;
+    padding-top: 24px !important;
+}
