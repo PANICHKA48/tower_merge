@@ -279,14 +279,15 @@ function shareGameWithFriends(withBonus) {
                 fsBtn.id = 'fullscreen-btn';
                 fsBtn.title = 'На весь экран';
                 fsBtn.textContent = '⛶';
+                let savedW = 430, savedH = 660;
                 const applyFsStyle = () => {
                     const wrap = document.getElementById('game-wrapper');
                     if (document.fullscreenElement && wrap) {
-                        wrap.style.width = '430px';
-                        wrap.style.height = '780px';
-                        wrap.style.maxHeight = '780px';
+                        wrap.style.width = savedW + 'px';
+                        wrap.style.height = savedH + 'px';
+                        wrap.style.maxHeight = savedH + 'px';
                         wrap.style.flexShrink = '0';
-                        const scale = Math.min((window.innerWidth - 16) / 430, (window.innerHeight - 16) / 780);
+                        const scale = Math.min((window.innerWidth - 16) / savedW, (window.innerHeight - 16) / savedH);
                         wrap.style.transform = `scale(${scale.toFixed(3)})`;
                         wrap.style.transformOrigin = 'center center';
                         if (typeof resizeCanvas === 'function') resizeCanvas();
@@ -303,13 +304,18 @@ function shareGameWithFriends(withBonus) {
                     }
                 };
                 window.addEventListener('resize', applyFsStyle);
-
                 fsBtn.onclick = () => {
-                    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
-                    else document.exitFullscreen().catch(() => {});
+                    const wrap = document.getElementById('game-wrapper');
+                    if (!document.fullscreenElement) {
+                        if (wrap) { savedW = wrap.offsetWidth; savedH = wrap.offsetHeight; }
+                        document.documentElement.requestFullscreen().catch(() => {});
+                    } else {
+                        document.exitFullscreen().catch(() => {});
+                    }
                 };
                 document.addEventListener('fullscreenchange', applyFsStyle);
                 topBar.appendChild(fsBtn);
+
             }
 
             const overModal = document.getElementById('game-over-modal');
