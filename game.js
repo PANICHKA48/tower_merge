@@ -189,6 +189,15 @@ const LEVELS = [
     { radius: 89, c1: '#f472b6', c2: '#9d174d', rim: '#fbcfe8', score: 512 }
 ];
 
+const LEVEL_SPRITES = [];
+for (let sIdx = 0; sIdx < LEVELS.length; sIdx++) {
+    const img = new Image();
+    img.loaded = false;
+    img.onload = () => { img.loaded = true; drawEvoStrip(); };
+    img.src = `img/lvl${sIdx}.png?v=1`;
+    LEVEL_SPRITES.push(img);
+}
+
 function drawItemGraphic(c, x, y, idx, r) {
     const L = LEVELS[idx];
     c.save();
@@ -209,6 +218,17 @@ function drawItemGraphic(c, x, y, idx, r) {
     c.ellipse(x - r * 0.25, y - r * 0.42, r * 0.36, r * 0.18, -0.45, 0, Math.PI * 2);
     c.fillStyle = 'rgba(255, 255, 255, 0.32)';
     c.fill();
+
+    const spr = LEVEL_SPRITES[idx];
+    if (spr && spr.loaded && spr.naturalWidth > 0) {
+        const size = r * 1.56;
+        c.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        c.shadowBlur = 6;
+        c.shadowOffsetY = 3;
+        c.drawImage(spr, x - size / 2, y - size / 2, size, size);
+        c.restore();
+        return;
+    }
 
     c.translate(x, y);
     const s = r / 26;
@@ -477,6 +497,7 @@ function updatePhysics() {
             if (b.x - b.radius < 0) { b.x = b.radius; b.vx = -b.vx * 0.25; }
             else if (b.x + b.radius > width) { b.x = width - b.radius; b.vx = -b.vx * 0.25; }
             if (b.y + b.radius > height) {
+                if (b.vy > 2.2) b.squash = Math.min(0.28, b.vy * 0.025);
                 b.y = height - b.radius;
                 b.vy = -b.vy * 0.25;
                 b.vx *= 0.985;
@@ -626,7 +647,12 @@ function draw() {
 }
 
     for (let b of balls) {
-        drawItemGraphic(ctx, b.x, b.y, b.level, b.radius * b.scale);
+        b.squash = (b.squash || 0) * 0.82;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.scale(1 + b.squash, 1 - b.squash * 0.85);
+        drawItemGraphic(ctx, 0, 0, b.level, b.radius * b.scale);
+        ctx.restore();
         if (dynamiteMode) {
             ctx.beginPath();
             ctx.arc(b.x, b.y, b.radius + 3, 0, Math.PI * 2);
@@ -635,7 +661,6 @@ function draw() {
             ctx.stroke();
         }
     }
-
     for (let w of waves) {
         ctx.save(); ctx.globalAlpha = w.alpha;
         ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
